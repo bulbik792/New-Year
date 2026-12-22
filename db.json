@@ -7,5 +7,11 @@
       "clickerScore": 25
     }
   ],
-  "wall": []
+  "wall": [
+    {
+      "author": "Test",
+      "time": "22.12.2026",
+      "text": "test"
+    }
+  ]
 }
