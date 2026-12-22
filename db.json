@@ -47,6 +47,11 @@
       "name": "Гость",
       "catchScore": 66,
       "clickerScore": 25
+    },
+    {
+      "name": "Test2",
+      "catchScore": 22,
+      "clickerScore": 25
     }
   ],
   "wall": [
