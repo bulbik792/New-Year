@@ -1,0 +1,90 @@
+name: Update Community Database
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  process-entry:
+    if: contains(github.event.issue.labels.*.name, 'db-entry')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Parse Issue and update db.json
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const body = process.env.ISSUE_BODY || "";
+            const match = body.match(/\{[\s\S]*\}/);
+            if (!match) {
+              console.log("JSON не найден в теле задачи");
+              process.exit(1);
+            }
+
+            const entry = JSON.parse(match[0]);
+            const db = JSON.parse(fs.readFileSync("db.json", "utf8"));
+
+            if (Array.isArray(entry.ornaments) && entry.author) {
+              db.trees.unshift({
+                id: entry.id || Date.now(),
+                author: String(entry.author).slice(0, 24),
+                ornaments: entry.ornaments.slice(0, 40)
+              });
+              db.trees = db.trees.slice(0, 30);
+            } else if (typeof entry.catchScore === "number" && entry.name) {
+              const name = String(entry.name).slice(0, 24);
+              const existing = db.leaders.find(p => p.name === name);
+              if (existing) {
+                existing.catchScore = Math.max(existing.catchScore || 0, entry.catchScore);
+                existing.clickerScore = Math.max(existing.clickerScore || 0, entry.clickerScore || 0);
+              } else {
+                db.leaders.push({
+                  name: name,
+                  catchScore: entry.catchScore,
+                  clickerScore: entry.clickerScore || 0
+                });
+              }
+            } else if (entry.text && entry.author) {
+              db.wall.unshift({
+                author: String(entry.author).slice(0, 24),
+                time: String(entry.time || "").slice(0, 20),
+                text: String(entry.text).slice(0, 140)
+              });
+              db.wall = db.wall.slice(0, 50);
+            }
+
+            fs.writeFileSync("db.json", JSON.stringify(db, null, 2));
+          '
+
+      - name: Commit and push updated db.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add db.json
+          git diff --staged --quiet || (git commit -m "chore: update db.json from issue #${{ github.event.issue.number }}" && git push)
+
+      - name: Close processed issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: "✅ Запись успешно добавлена в базу сайта!"
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              state: "closed"
+            });
